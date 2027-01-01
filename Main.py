@@ -71,13 +71,18 @@ def mp3(chat, url):
     with tempfile.TemporaryDirectory() as papka:
         sozlama = {
             "outtmpl": f"{papka}/audio.%(ext)s",
-            "format": "bestaudio[ext=m4a]/bestaudio",
+            "format": "bestaudio/best",
             "noplaylist": True,
             "quiet": True,
         }
         with yt_dlp.YoutubeDL(sozlama) as ydl:
             info = ydl.extract_info(url, download=True)
             yol = fayl_top(papka, info, ydl)
+        # ffmpeg bilan haqiqiy MP3 ga aylantiramiz
+        import subprocess, imageio_ffmpeg
+        mp3_yol = f"{papka}/audio.mp3"
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-i", yol, "-vn", "-codec:a", "libmp3lame", "-q:a", "2", mp3_yol], check=True, capture_output=True)
+        yol = mp3_yol
         if os.path.getsize(yol) / 1024 / 1024 > 49:
             send(chat, "❌ Audio juda katta chiqdi.")
             return
