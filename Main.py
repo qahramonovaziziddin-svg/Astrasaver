@@ -127,11 +127,47 @@ def qoshiq_yukla(chat, sorov):
                 requests.post(f"{API}/sendDocument", timeout=180, data={"chat_id": chat},
                               files={"document": ("toliq.m4a", f, "audio/mp4")})
 
+def tani(url):
+    """Shazam kabi: videodagi musiqani eshitib nomini topadi."""
+    import asyncio
+    from shazamio import Shazam
+    # pydub ffmpeg ni PATH dan qidiradi, unga yo'l ko'rsatamiz
+    bin_papka = "/tmp/bin"
+    os.makedirs(bin_papka, exist_ok=True)
+    havola = os.path.join(bin_papka, "ffmpeg")
+    if not os.path.exists(havola):
+        os.symlink(imageio_ffmpeg.get_ffmpeg_exe(), havola)
+    os.environ["PATH"] = bin_papka + ":" + os.environ.get("PATH", "")
+    with tempfile.TemporaryDirectory() as papka:
+        sozlama = {"outtmpl": f"{papka}/audio.%(ext)s", "format": "best[filesize<48M]/best",
+                   "noplaylist": True, "quiet": True,
+                   "ffmpeg_location": imageio_ffmpeg.get_ffmpeg_exe()}
+        with yt_dlp.YoutubeDL(sozlama) as ydl:
+            info = ydl.extract_info(url, download=True)
+            yol = fayl_top(papka, ydl, info)
+        namuna = os.path.join(papka, "namuna.mp3")
+        # o'rtasidan 12 soniya kesib olamiz, tanishga yetadi
+        davomiylik = info.get("duration") or 30
+        boshlanish = max(0, davomiylik // 2 - 6)
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-ss", str(boshlanish),
+                        "-t", "12", "-i", yol, "-vn", namuna],
+                       check=True, capture_output=True, text=True)
+        natija = asyncio.run(Shazam().recognize(namuna))
+        track = (natija or {}).get("track") or {}
+        if track.get("title"):
+            return track.get("subtitle"), track["title"]
+    return None, None
+
+
 def toliq_qil(chat, malumot):
     track, artist = malumot.get("track"), malumot.get("artist")
     if not track:
-        send(chat, "😕 Bu videoda qo'shiq nomi yozilmagan ekan.\nQo'shiq nomini yozib yubor, to'liq topib beraman 👇")
+        send(chat, "👂 Nomini bilmayman, eshitib taniyapman...")
+        artist, track = tani(malumot["url"])
+    if not track:
+        send(chat, "😕 Taniy olmadim. Qo'shiq nomini bilsang yozib yubor 👇")
         return
+    send(chat, f"🎧 Tanidim: {artist} - {track}" if artist else f"🎧 Tanidim: {track}")
     sorov = f"{artist} - {track}" if artist else track
     qoshiq_yukla(chat, sorov + " official audio")
 
