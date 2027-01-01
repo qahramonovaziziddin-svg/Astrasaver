@@ -52,7 +52,7 @@ def audio_yubor(chat, yol, sarlavha):
 def video_yukla(url, papka):
     if "youtube." in url or "youtu.be" in url:
         urinishlar = [{"extractor_args": {"youtube": {"player_client": [m]}}}
-                      for m in ["android_vr", "web_embedded", "mweb", "ios", "tv"]] + [{}]
+                      for m in ["android_vr", "ios", "tv", "web_safari"]] + [{}]
     else:
         urinishlar = [{}, {"format": "best"}, {"format": "worst[ext=mp4]/worst"}]
     xato = None
@@ -81,55 +81,6 @@ def video_yukla(url, papka):
         except Exception as e:
             print(i, e); xato = e; time.sleep(2)
     raise xato or Exception("Yuklab bo'lmadi")
-
-
-def piped_yukla(url, papka):
-    m = re.search(r"(?:shorts/|v=|youtu\.be/)([\w-]{11})", url)
-    if not m:
-        raise Exception("Video ID topilmadi")
-    vid = m.group(1)
-    instansiyalar = ["https://pipedapi.kavin.rocks", "https://pipedapi.adminforge.de",
-                     "https://api.piped.yt", "https://pipedapi.leptons.xyz",
-                     "https://piped-api.garudalinux.org"]
-    xato = None
-    for baza in instansiyalar:
-        try:
-            r = requests.get(f"{baza}/streams/{vid}", timeout=20)
-            data = r.json()
-            videolar = [v for v in data.get("videoStreams", [])
-                        if v.get("url") and (v.get("height") or 0) <= 720]
-            audiolar = [a for a in data.get("audioStreams", []) if a.get("url")]
-            if not videolar:
-                raise Exception("Stream topilmadi")
-            video = max(videolar, key=lambda v: v.get("height") or 0)
-            v_yol = os.path.join(papka, "piped_video")
-            with requests.get(video["url"], timeout=120, stream=True) as javob:
-                javob.raise_for_status()
-                with open(v_yol, "wb") as f:
-                    for bolak in javob.iter_content(1024 * 256):
-                        f.write(bolak)
-            tayyor = os.path.join(papka, "tayyor.mp4")
-            if audiolar and video.get("videoOnly"):
-                audio = max(audiolar, key=lambda a: a.get("bitrate") or 0)
-                a_yol = os.path.join(papka, "piped_audio")
-                with requests.get(audio["url"], timeout=120, stream=True) as javob:
-                    javob.raise_for_status()
-                    with open(a_yol, "wb") as f:
-                        for bolak in javob.iter_content(1024 * 256):
-                            f.write(bolak)
-                subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-i", v_yol, "-i", a_yol,
-                                "-c", "copy", "-movflags", "+faststart", tayyor],
-                               check=True, capture_output=True)
-            else:
-                subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-i", v_yol,
-                                "-c", "copy", "-movflags", "+faststart", tayyor],
-                               check=True, capture_output=True)
-            info = {"title": data.get("title"), "duration": data.get("duration"),
-                    "width": video.get("width"), "height": video.get("height")}
-            return info, tayyor
-        except Exception as e:
-            print(baza, e); xato = e
-    raise xato or Exception("Piped ishlamadi")
 
 
 def yukla(chat, url):
@@ -311,7 +262,7 @@ def bot():
                         yukla(chat, re.search(r"https?://\S+", text).group(0))
                     except Exception as e:
                         print(e)
-                        send(chat, f"❌ Yuklab bo'lmadi.\n{str(e)[:250]}")
+                        send(chat, "❌ Yuklab bo'lmadi.\nHavola ochiqmi tekshir, yoki boshqa video bilan urinib ko'r.")
                 elif len(text) > 80 or "\n" in text:
                     send(chat, "Menga video havolasini yoki qo'shiq nomini yubor 👇")
                 else:
