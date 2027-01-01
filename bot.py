@@ -1,4 +1,4 @@
-import requests, time, threading, os, tempfile, subprocess, uuid, json
+import requests, time, threading, os, tempfile, subprocess, uuid, json, re
 from http.server import HTTPServer, BaseHTTPRequestHandler
 import yt_dlp
 import imageio_ffmpeg
@@ -219,18 +219,20 @@ def bot():
                         send(chat, f"❌ Bo'lmadi.\n{str(e)[:300]}")
                     continue
                 m = u.get("message", {})
-                text = (m.get("text") or "").strip()
+                text = (m.get("text") or m.get("caption") or "").strip()
                 chat = m.get("chat", {}).get("id")
                 if not chat or not text:
                     continue
                 if text.startswith("/start"):
                     send(chat, "Salom! Men AstraSaver 📥\n\nMenga havola yubor, videoni tashlab beraman:\n• Instagram Reels\n• TikTok\n• YouTube / Shorts\n\nVideo ostidagi tugmalar: 🎵 videodagi musiqa, 🔎 to'liq qo'shiq.\nQo'shiq nomini yozsang ham topib beraman.\n\nShunchaki linkni qo'y 👇")
-                elif text.startswith("http"):
+                elif re.search(r"https?://\S+", text):
                     try:
-                        yukla(chat, text.split()[0])
+                        yukla(chat, re.search(r"https?://\S+", text).group(0))
                     except Exception as e:
                         print(e)
                         send(chat, "❌ Yuklab bo'lmadi.\nHavola ochiqmi tekshir, yoki boshqa video bilan urinib ko'r.")
+                elif len(text) > 80 or "\n" in text:
+                    send(chat, "Menga video havolasini yoki qo'shiq nomini yubor 👇")
                 else:
                     try:
                         qoshiq_yukla(chat, text)
