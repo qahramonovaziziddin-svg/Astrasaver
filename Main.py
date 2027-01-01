@@ -46,8 +46,11 @@ def yukla(chat, url):
             return
         sarlavha = (info.get("title") or "")[:200]
         kalit = uuid.uuid4().hex[:12]
-        havolalar[kalit] = url
-        tugma = {"inline_keyboard": [[{"text": "🎵 MP3 qilib ber", "callback_data": f"mp3:{kalit}"}]]}
+        havolalar[kalit] = {"url": url, "track": info.get("track"), "artist": info.get("artist") or info.get("creator")}
+        tugma = {"inline_keyboard": [
+            [{"text": "🎵 Videodagi musiqa", "callback_data": f"mp3:{kalit}"}],
+            [{"text": "🔎 To'liq musiqani top", "callback_data": f"toliq:{kalit}"}],
+        ]}
         import json
         with open(yol, "rb") as f:
             r = requests.post(f"{API}/sendVideo", timeout=180,
@@ -92,6 +95,47 @@ def mp3_qil(chat, url):
                               data={"chat_id": chat},
                               files={"document": ("musiqa.m4a", f, "audio/mp4")})
 
+def qoshiq_yukla(chat, sorov):
+    send(chat, f"🔎 Qidirilyapti: {sorov}")
+    yozmoqda(chat, "upload_voice")
+    with tempfile.TemporaryDirectory() as papka:
+        sozlama = {
+            "outtmpl": f"{papka}/qoshiq.%(ext)s",
+            "format": "bestaudio[ext=m4a]/bestaudio/best",
+            "noplaylist": True,
+            "quiet": True,
+            "ffmpeg_location": imageio_ffmpeg.get_ffmpeg_exe(),
+            "default_search": "ytsearch1",
+        }
+        with yt_dlp.YoutubeDL(sozlama) as ydl:
+            info = ydl.extract_info(sorov, download=True)
+            if info.get("entries"):
+                info = info["entries"][0]
+            yol = fayl_top(papka, ydl, info)
+        chiqish = os.path.join(papka, "toliq.m4a")
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-i", yol,
+                        "-vn", "-codec:a", "aac", "-b:a", "192k", chiqish],
+                       check=True, capture_output=True, text=True)
+        sarlavha = (info.get("title") or sorov)[:100]
+        with open(chiqish, "rb") as f:
+            r = requests.post(f"{API}/sendAudio", timeout=180,
+                              data={"chat_id": chat, "title": sarlavha, "performer": "AstraSaver"},
+                              files={"audio": ("toliq.m4a", f, "audio/mp4")})
+        if not r.json().get("ok"):
+            print(r.text)
+            with open(chiqish, "rb") as f:
+                requests.post(f"{API}/sendDocument", timeout=180, data={"chat_id": chat},
+                              files={"document": ("toliq.m4a", f, "audio/mp4")})
+
+def toliq_qil(chat, malumot):
+    track, artist = malumot.get("track"), malumot.get("artist")
+    if not track:
+        send(chat, "😕 Bu videoda qo'shiq nomi yozilmagan ekan.\nQo'shiq nomini yozib yubor, to'liq topib beraman 👇")
+        return
+    sorov = f"{artist} - {track}" if artist else track
+    qoshiq_yukla(chat, sorov + " official audio")
+
+
 def bot():
     print("AstraSaver ishladi")
     offset = 0
@@ -104,13 +148,16 @@ def bot():
                     cq = u["callback_query"]
                     chat = cq["message"]["chat"]["id"]
                     requests.post(f"{API}/answerCallbackQuery", timeout=10, json={"callback_query_id": cq["id"]})
-                    kalit = (cq.get("data") or "").split(":", 1)[-1]
-                    url = havolalar.get(kalit)
-                    if not url:
+                    amal, _, kalit = (cq.get("data") or "").partition(":")
+                    malumot = havolalar.get(kalit)
+                    if not malumot:
                         send(chat, "Havola eskiribdi, videoni qayta yubor 🙏")
                         continue
                     try:
-                        mp3_qil(chat, url)
+                        if amal == "toliq":
+                            toliq_qil(chat, malumot)
+                        else:
+                            mp3_qil(chat, malumot["url"])
                     except Exception as e:
                         print(e)
                         send(chat, f"❌ Musiqasini ajratib bo'lmadi.\n{str(e)[:400]}")
@@ -121,7 +168,7 @@ def bot():
                 if not chat or not text:
                     continue
                 if text == "/start":
-                    send(chat, "Salom! Men AstraSaver 📥\n\nMenga havola yubor, videoni tashlab beraman:\n• Instagram Reels\n• TikTok\n• YouTube / Shorts\n\nVideo ostidagi 🎵 tugmani bossang, musiqasini ham ajratib beraman.\n\nShunchaki linkni qo'y 👇")
+                    send(chat, "Salom! Men AstraSaver 📥\n\nMenga havola yubor, videoni tashlab beraman:\n• Instagram Reels\n• TikTok\n• YouTube / Shorts\n\nVideo ostidagi tugmalar: 🎵 videodagi musiqa, 🔎 to'liq qo'shiq.\nQo'shiq nomini yozsang ham topib beraman.\n\nShunchaki linkni qo'y 👇")
                 elif text.startswith("http"):
                     try:
                         yukla(chat, text.split()[0])
@@ -129,7 +176,11 @@ def bot():
                         print(e)
                         send(chat, "❌ Yuklab bo'lmadi.\nHavola ochiqmi tekshir, yoki boshqa video bilan urinib ko'r.")
                 else:
-                    send(chat, "Menga video havolasini yubor 👇")
+                    try:
+                        qoshiq_yukla(chat, text + " official audio")
+                    except Exception as e:
+                        print(e)
+                        send(chat, f"❌ Qo'shiqni topib bo'lmadi.\n{str(e)[:300]}")
         except Exception as e:
             print(e)
         time.sleep(1)
