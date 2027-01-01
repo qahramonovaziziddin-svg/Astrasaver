@@ -81,7 +81,7 @@ def mp3(chat, url):
         # ffmpeg bilan haqiqiy MP3 ga aylantiramiz
         import subprocess, imageio_ffmpeg
         mp3_yol = f"{papka}/audio.mp3"
-        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-i", yol, "-vn", "-codec:a", "libmp3lame", "-q:a", "2", mp3_yol], check=True, capture_output=True)
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-i", yol, "-vn", "-codec:a", "libmp3lame", "-q:a", "2", mp3_yol], check=True, capture_output=True, text=True)
         yol = mp3_yol
         if os.path.getsize(yol) / 1024 / 1024 > 49:
             send(chat, "❌ Audio juda katta chiqdi.")
@@ -122,7 +122,7 @@ def bot():
                                 mp3(chat, url)
                             except Exception as e:
                                 print(e)
-                                send(chat, "❌ Musiqasini ajratib bo'lmadi.")
+                                send(chat, f"❌ Musiqasini ajratib bo'lmadi.\n{str(e)[:400]}")
                     continue
                 m = u.get("message", {})
                 text = (m.get("text") or "").strip()
